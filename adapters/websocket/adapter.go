@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"sync"
 
-	"VoiceAgent/internal/session"
 	"github.com/coder/websocket"
+	"github.com/mogenlee/VoiceAgent/session"
 )
 
 // Adapter 是一个双向 WebSocket 音频适配器，同时实现 session.AudioInput 和 session.Transport。

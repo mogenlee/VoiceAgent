@@ -1,4 +1,7 @@
-# LiveKit Voice Agent
+# Voice Agent
+
+[![Go Reference](https://pkg.go.dev/badge/github.com/mogenlee/VoiceAgent.svg)](https://pkg.go.dev/github.com/mogenlee/VoiceAgent)
+[![Go Version](https://img.shields.io/badge/Go-%3E%3D1.26-blue)](https://go.dev/dl/)
 
 Go 实时语音 Agent 编排内核。项目借鉴 [Sonata](https://github.com/omeyang/Sonata) 的 Provider + Session + FSM 设计，将媒体传输、AI 提供商和业务对话逻辑拆开，便于接入 LiveKit、WebSocket、电话网关或其他音频来源。
 
@@ -13,10 +16,27 @@ Session.eventLoop ──► ASR 流 ──► DialogEngine ──► TTS ──�
 
 > 当前仓库提供通用会话内核和 WebSocket Transport 适配器，暂未内置 LiveKit SDK 适配器。接入 LiveKit 时，实现 `session.Transport` 即可复用会话编排逻辑。
 
-## 能力概览
+## 目录
+
+- [特性](#特性)
+- [安装](#安装)
+- [快速开始](#快速开始)
+- [Provider 接口](#provider-接口)
+- [媒体状态机](#媒体状态机)
+- [WebSocket 音频协议](#websocket-音频协议)
+- [音频和 VAD 示例](#音频和-vad-示例)
+- [配置参考](#配置参考)
+- [错误、事件和 Metrics](#错误事件和-metrics)
+- [构建与测试](#构建与测试)
+- [接入注意事项](#接入注意事项)
+- [项目结构](#项目结构)
+- [鸣谢](#鸣谢)
+- [许可证](#许可证)
+
+## 特性
 
 - **流式会话编排**：音频输入、流式 ASR、流式对话回复、逐句 TTS 和音频播放由一个 `Session` 驱动。
-- **传输层解耦**：`Transport` 只负责收发音频；当前内置 `internal/adapters/websocket`，LiveKit/电话网关可自行实现同一接口。
+- **传输层解耦**：`Transport` 只负责收发音频；当前内置 `adapters/websocket`，LiveKit/电话网关可自行实现同一接口。
 - **媒体状态机**：`mediafsm` 使用表驱动转换，提供 APP 和电话两套默认状态表，也支持自定义转换规则。
 - **barge-in**：AI 播放期间检测到约 200ms 连续人声后，取消 TTS、停止播放并切回用户说话状态。
 - **静默和时长保护**：支持首次静默、连续静默和最大会话时长限制。
@@ -24,39 +44,30 @@ Session.eventLoop ──► ASR 流 ──► DialogEngine ──► TTS ──�
 - **音频工具**：提供 8kHz/16kHz 重采样、能量检测、WebRTC VAD、PCM 转换和 WAV 头生成。
 - **可观测性**：会话事件日志、结构化 Provider 错误和可选 Metrics 接口。
 
-## 项目结构
+## 安装
 
-```text
-VoiceAgent/
-├── internal/
-│   ├── session/                 会话编排器、Transport、事件和 Metrics
-│   ├── aiface/                  ASR / LLM / TTS / DialogEngine 接口
-│   ├── mediafsm/                表驱动媒体状态机
-│   ├── dialogue/                LLM token 按句切分工具
-│   ├── pcm/                     重采样、能量、VAD、PCM/WAV 工具
-│   ├── adapters/websocket/       WebSocket 音频协议适配器
-│   └── apperr/                  编排层统一错误
-├── go.mod
-└── README.md
+```bash
+go get github.com/mogenlee/VoiceAgent
 ```
 
-当前模块名是 `VoiceAgent`，核心包位于 `internal/`，因此它是面向产品仓库的编排骨架，而不是可被任意外部模块直接导入的公共 SDK。若要单独发布，需要将需要暴露的包移出 `internal/`，同时调整 `go.mod` 的 module path。
+```go
+import (
+	"github.com/mogenlee/VoiceAgent/aiface"
+	"github.com/mogenlee/VoiceAgent/mediafsm"
+	"github.com/mogenlee/VoiceAgent/session"
+)
+```
+
+发布新版本时，请为仓库打上语义化版本 tag（如 `v0.1.0`），`go get` 才能解析到对应版本；在 v1.0.0 之前引入破坏性变更时，可以使用 `/v2`、`/v3` 形式的主版本后缀。
 
 ## 快速开始
 
-### 环境
+### 环境要求
 
 - Go 1.26+
 - 音频：单声道、16-bit little-endian PCM
 - 默认输入采样率：8kHz
 - 默认 ASR 采样率：16kHz（Session 会自动将 8kHz 输入重采样到 16kHz）
-
-先运行测试确认本地环境：
-
-```bash
-go test ./...
-go vet ./...
-```
 
 仓库没有内置 `main` 或 Provider 实现。产品层需要提供 `ASRProvider`、`DialogEngine`、`TTSProvider` 和 `Transport`，然后启动一个 Session。
 
@@ -71,9 +82,9 @@ import (
 	"context"
 	"log/slog"
 
-	"VoiceAgent/internal/aiface"
-	"VoiceAgent/internal/mediafsm"
-	"VoiceAgent/internal/session"
+	"github.com/mogenlee/VoiceAgent/aiface"
+	"github.com/mogenlee/VoiceAgent/mediafsm"
+	"github.com/mogenlee/VoiceAgent/session"
 )
 
 func runSession(ctx context.Context, myTransport session.Transport,
@@ -116,7 +127,7 @@ func runSession(ctx context.Context, myTransport session.Transport,
 
 	s := session.New(cfg)
 
-	// AppTransitions 从 Idle 开始，必须先通知“会话已建立”。
+	// AppTransitions 从 Idle 开始，必须先通知"会话已建立"。
 	if err := s.FSM().Handle(mediafsm.EvAnswer); err != nil {
 		return nil, err
 	}
@@ -127,7 +138,7 @@ func runSession(ctx context.Context, myTransport session.Transport,
 }
 ```
 
-`Session.Run` 的生命周期如下：
+### Session 生命周期
 
 1. 预热实现了 `aiface.Warmer` 的 Provider。
 2. 调用 `DialogEngine.Opening()`，启动 ASR 流并播放开场白。
@@ -200,7 +211,7 @@ func (EchoDialogue) ProcessStream(ctx context.Context, text string) (<-chan stri
 
 ### LLM token 分段
 
-`internal/dialogue.Segment` 在遇到中英文标点或换行时输出一个句段，同时保留标点；输入关闭后会发送剩余文本。
+`dialogue.Segment` 在遇到中英文标点或换行时输出一个句段，同时保留标点；输入关闭后会发送剩余文本。
 
 ```go
 tokens := make(chan string, 2)
@@ -225,6 +236,8 @@ type TTSProvider interface {
 ```
 
 Session 当前使用 `Synthesize` 逐句合成；`SynthesizeStream` 可供产品层或其他编排器使用。TTS 返回的音频应与 Transport 约定一致，通常为 PCM16 LE 单声道。
+
+### 预热（可选）
 
 Provider 可以额外实现：
 
@@ -261,13 +274,19 @@ Idle
 
 APP 默认表由 `mediafsm.AppTransitions()` 提供，适合已经建立连接的应用内语音会话。
 
+### 电话场景
+
 电话场景使用 `mediafsm.PhoneTransitions()`，会在开场前增加：
 
 ```text
 Idle -> Dialing -> Ringing -> AMDDetecting -> BotSpeaking
 ```
 
-其中 `AMDHuman` 进入机器人说话，`AMDMachine` 直接挂断。也可以传入自定义 `[]mediafsm.Transition`：
+其中 `EvAMDHuman` 进入机器人说话，`EvAMDMachine` 直接挂断。
+
+### 自定义转换
+
+也可以传入自定义 `[]mediafsm.Transition`：
 
 ```go
 fsm := mediafsm.NewFSM(mediafsm.Idle, []mediafsm.Transition{
@@ -284,7 +303,7 @@ fsm.OnTransition(func(from, to mediafsm.State, event mediafsm.Event) {
 
 ## WebSocket 音频协议
 
-`internal/adapters/websocket` 将已经建立的 `*github.com/coder/websocket.Conn` 转换为 `session.Transport`。协议刻意保持简单：采样率和编码由连接建立时约定，不塞入每个音频帧。
+`adapters/websocket` 将已经建立的 `*github.com/coder/websocket.Conn` 转换为 `session.Transport`。协议刻意保持简单：采样率和编码由连接建立时约定，不塞入每个音频帧。
 
 | 方向 | 消息类型 | 内容 |
 |------|----------|------|
@@ -298,6 +317,8 @@ fsm.OnTransition(func(from, to mediafsm.State, event mediafsm.Event) {
 ### WebSocket 服务端骨架
 
 ```go
+import websocketadapter "github.com/mogenlee/VoiceAgent/adapters/websocket"
+
 func serveVoice(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
@@ -454,6 +475,51 @@ go vet ./...
 3. **正确处理取消**：`PlayAudio`、Provider 流和 WebSocket 读写都应响应 `context.Context`，否则 barge-in 或客户端断开无法及时结束。
 4. **不要跨 goroutine 使用无锁 FSM**：`mediafsm.New()` 使用 `Unsynced()`，仅适合单 goroutine；跨 goroutine 场景使用 `NewFSM` 默认锁实现。
 5. **释放资源**：Provider 应响应 Session context 的取消并关闭 ASR 流；会话结束后由创建 Transport 的产品层调用 `Transport.Close()`，同时释放 Provider 自己持有的连接。
+
+## 项目结构
+
+模块名是 `github.com/mogenlee/VoiceAgent`，所有对外包均位于仓库根目录，可直接作为公共 SDK 导入：
+
+```text
+VoiceAgent/
+├── session/                    会话编排器、Transport、事件和 Metrics
+├── aiface/                     ASR / LLM / TTS / DialogEngine 接口
+├── mediafsm/                   表驱动媒体状态机
+├── dialogue/                   LLM token 按句切分工具
+├── pcm/                        重采样、能量、VAD、PCM/WAV 工具
+├── adapters/websocket/         WebSocket 音频协议适配器
+├── apperr/                     编排层统一错误
+├── go.mod
+└── README.md
+```
+
+| 包 | 说明 |
+|----|------|
+| `session` | 会话编排器、Transport、事件和 Metrics |
+| `aiface` | ASR / LLM / TTS / DialogEngine 接口 |
+| `mediafsm` | 表驱动媒体状态机 |
+| `dialogue` | LLM token 按句切分工具 |
+| `pcm` | 重采样、能量、VAD、PCM/WAV 工具 |
+| `adapters/websocket` | WebSocket 音频协议适配器 |
+| `apperr` | 编排层统一错误 |
+
+## 鸣谢
+
+本项目在设计上深受以下开源项目的启发，在此致以诚挚的感谢：
+
+### [Sonata](https://github.com/omeyang/Sonata)
+
+[![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://github.com/omeyang/Sonata/blob/main/LICENSE)
+
+Sonata 是一个基于 Go 的实时语音对话引擎，由 [omeyang](https://github.com/omeyang) 维护。本项目主要参考了 Sonata 的以下设计：
+
+- **Provider 抽象**：ASR、LLM、TTS 各司其职、统一接口，便于替换和扩展。
+- **Session 编排**：以 Session 为单元串联音频输入、ASR 流、对话引擎和 TTS 输出，生命周期清晰。
+- **有限状态机（FSM）**：用表驱动状态机管理媒体交互流程，APP 和电话场景可复用同一套机制。
+
+Sonata 的模块划分和接口设计为实时语音 Agent 的解耦提供了优秀范本，本项目在其基础上进一步将媒体传输层（Transport）从会话内核中分离，以适配 LiveKit、WebSocket、电话网关等多种音频通道。
+
+感谢 omeyang 和 Sonata 社区对 Go 实时语音生态的贡献。
 
 ## 许可证
 

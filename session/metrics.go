@@ -43,14 +43,14 @@ type Metrics interface {
 // NopMetrics 是不执行任何操作的 Metrics 实现（默认值）。
 type NopMetrics struct{}
 
-func (NopMetrics) RecordASRLatency(time.Duration)        {}
-func (NopMetrics) RecordLLMFirstToken(time.Duration)     {}
-func (NopMetrics) RecordTTSFirstChunk(time.Duration)     {}
-func (NopMetrics) RecordTurnLatency(time.Duration)       {}
-func (NopMetrics) IncBargeIn()                            {}
-func (NopMetrics) IncSilenceTimeout()                     {}
-func (NopMetrics) IncProviderError(string)                {}
-func (NopMetrics) SetCallActive(int)                      {}
-func (NopMetrics) IncFillerPlayed()                       {}
-func (NopMetrics) IncSpeculativeHit()                     {}
-func (NopMetrics) IncSpeculativeMiss()                    {}
+func (NopMetrics) RecordASRLatency(time.Duration)    {}
+func (NopMetrics) RecordLLMFirstToken(time.Duration) {}
+func (NopMetrics) RecordTTSFirstChunk(time.Duration) {}
+func (NopMetrics) RecordTurnLatency(time.Duration)   {}
+func (NopMetrics) IncBargeIn()                       {}
+func (NopMetrics) IncSilenceTimeout()                {}
+func (NopMetrics) IncProviderError(string)           {}
+func (NopMetrics) SetCallActive(int)                 {}
+func (NopMetrics) IncFillerPlayed()                  {}
+func (NopMetrics) IncSpeculativeHit()                {}
+func (NopMetrics) IncSpeculativeMiss()               {}

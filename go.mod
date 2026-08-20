@@ -1,4 +1,4 @@
-module VoiceAgent
+module github.com/mogenlee/VoiceAgent
 
 go 1.26
 

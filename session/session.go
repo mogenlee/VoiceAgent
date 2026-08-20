@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"VoiceAgent/internal/aiface"
-	"VoiceAgent/internal/mediafsm"
-	"VoiceAgent/internal/pcm"
+	"github.com/mogenlee/VoiceAgent/aiface"
+	"github.com/mogenlee/VoiceAgent/mediafsm"
+	"github.com/mogenlee/VoiceAgent/pcm"
 )
 
 // SpeechDetector 检测音频帧是否包含人声。
